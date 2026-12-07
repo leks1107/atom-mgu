@@ -5,7 +5,7 @@ const { Ambient } = require('../apps/leks1107_atom/ambient');
 
 async function setup(writable = true) {
     let time = 0, allowed = true, status, fail = false;
-    const writes = [], messages = [];
+    const writes = [], messages = [], events = [];
     const proxy = {};
     const signals = {
         loadConfig() {
@@ -24,10 +24,10 @@ async function setup(writable = true) {
         },
     };
     const ambient = new Ambient(signals, { info() {}, warn() {} }, () => allowed,
-        (message) => messages.push(message), () => time);
+        (message) => messages.push(message), () => time, (event) => events.push(event));
     await ambient.start();
     return {
-        ambient, writes, messages,
+        ambient, writes, messages, events,
         read: (n) => status({ statusMenuAmbientePanoramicRoofInteriorLighting: n }),
         failNext: () => { fail = true; },
         block: () => { allowed = false; },
@@ -58,6 +58,9 @@ async function setup(writable = true) {
     assert.deepStrictEqual(win.writes, [3, 5]);
     await win.wait(1);
     assert.deepStrictEqual(win.writes, [3, 5, 1]);
+    assert.ok(win.events.includes('Sending SPIN profile #3'));
+    assert.ok(win.events.includes('BMW confirmed WIN profile #5'));
+    assert.ok(win.events.includes('RESTORE request returned OK'));
 
     const loss = await setup();
     loss.read(1);
@@ -137,6 +140,7 @@ async function setup(writable = true) {
     assert.deepStrictEqual(noStatus.writes, [3]);
     assert.deepStrictEqual(noStatus.messages, ['BMW did not confirm the SPIN colour.']);
     assert.deepStrictEqual(failure.messages, ['BMW colour command failed (SPIN).']);
+    assert.ok(failure.events.includes('SPIN error: test timeout'));
 
     console.log('Ambient: restored colours, independent SPIN, stable profiles and command diagnostics passed.');
 })().catch((err) => {

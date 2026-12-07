@@ -43,6 +43,8 @@ const LINE_MS = 1100;                  // each winning line shown this long, in 
 const AUTO_WAIT = { none: 450, win: 1300, big: 3200, mega: 4500 };
 const FREE_WAIT = 700;                 // between free spins (after the win on show)
 const ANNOUNCE_MS = 2600;
+const LIGHT_LOG_ROWS = 10;
+const LIGHT_LOG_PANEL = { x: 32, y: 54, w: 1536, h: 444 };
 const SYMBOL_LABELS = {
     cherry: 'ATQM', seven: 'BLUE ICON', bell: 'ORANGE ICON', lemon: 'PORTRAIT', diamond: 'CAP PORTRAIT', bar: 'ATOM GROUP', wild: 'JOKER',
 };
@@ -71,9 +73,16 @@ mgu.run({
         let announce = [];
         let jpShown = game.jackpot;    // the pot's number as shown, running after the real one
         let visible = false, menu = false;
+        let lightLog = false;
+        const lightEvents = [];
+        function recordLight(message, warning = false) {
+            lightEvents.push({ time: new Date().toTimeString().slice(0, 8), message, warning });
+            if (lightEvents.length > LIGHT_LOG_ROWS) lightEvents.shift();
+        }
         const ambient = new Ambient(ctx.signals, log,
             () => visible && !(display && display.sheet) && canPlay() && settings.get('ambientMode') === 'on',
-            (message) => showToast(message, 6000));
+            (message) => { recordLight(message, true); showToast(message, 6000); },
+            Date.now, recordLight);
         ambient.start();
         let toast = null, toastUntil = 0;
         // the win on show: its lines, when it began, how far it has counted
@@ -95,15 +104,22 @@ mgu.run({
         /* ---------- actions ---------- */
         function spin() {
             menu = false; syncGrab();
+            if (lightLog) { lightLog = false; return; }
             if (stats) { stats = false; return; }
             if (announce.length && announce[0].at <= Date.now()) { announce.shift(); return; }   // skip it
             if (game.spinning) { game.slam(); return; }
             if (show && shown < show.amount) { shown = show.amount; return; }        // count it at once
-            if (!canPlay()) { auto = false; showToast('Parked only: the reels turn when the car stands still'); return; }
+            if (!canPlay()) {
+                auto = false;
+                recordLight(parked.speed() === null ? 'SPIN blocked. BMW speed unavailable.' : 'SPIN blocked. Car moving.', true);
+                showToast('Parked only: the reels turn when the car stands still');
+                return;
+            }
             if (game.broke()) { game.refill(); showToast('Out of credits: ' + fmt(M.START_CREDITS) + ' new play credits', 3500); save(); return; }
             press('spin');
             if (game.spin()) {
                 show = null; shown = 0;
+                recordLight('SPIN started');
                 ambient.spin(settings.get('ambientSpin'), settings.get('ambientWin'));
             }
         }
@@ -113,7 +129,12 @@ mgu.run({
             if (d > 0 ? game.betUp() : game.betDown()) save();
         }
         function maxBet() { if (!game.spinning) { press('max'); game.maxBet(); save(); } }
-        function toggleStats() { press('stats'); stats = !stats; menu = false; syncGrab(); }
+        function toggleStats() { press('stats'); lightLog = false; stats = !stats; menu = false; syncGrab(); }
+        function toggleLightLog() {
+            lightLog = !lightLog;
+            if (lightLog) { auto = false; stats = false; }
+            menu = false; syncGrab();
+        }
         function toggleAuto() {
             if (!auto && !canPlay()) { showToast('Parked only: the reels turn when the car stands still'); return; }
             auto = !auto;
@@ -130,6 +151,7 @@ mgu.run({
         });
         ui.onClick('BTN_AUTO', toggleAuto);
         ui.onClick('BTN_STATS', toggleStats);
+        ui.onClick('BTN_LIGHT_LOG', toggleLightLog);
 
         // FrontCCU while held: knob counter, press, push (as display.js reads them)
         let ccu = null;
@@ -143,6 +165,10 @@ mgu.run({
             const down = (x) => x === 1 || x === 2;
             const pr = down(pb) && !(L && down(L.pb));
             const tilt = TILT[df] && !(L && TILT[L.df] === TILT[df]) ? TILT[df] : null;
+            if (lightLog) {
+                if (pr || tilt === 'W') toggleLightLog();
+                return;
+            }
             if (stats) {
                 if (pr || tilt === 'S') { stats = false; return; }
                 if (d) { stats = false; menu = true; syncGrab(); }             // over to the bar and the header
@@ -160,7 +186,7 @@ mgu.run({
         let touch0 = null;
         if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
             if (phase === 1) {
-                const inGame = inRect(A.CAB, x, y) || inRect(A.PANEL, x, y);
+                const inGame = lightLog ? inRect(LIGHT_LOG_PANEL, x, y) : inRect(A.CAB, x, y) || inRect(A.PANEL, x, y);
                 touch0 = inGame ? { x, y, t: Date.now() } : null;
                 // Claim the gesture so the display also forwards its release.
                 return inGame;
@@ -169,6 +195,7 @@ mgu.run({
             const tap = Math.abs(x - touch0.x) < 30 && Math.abs(y - touch0.y) < 30 && Date.now() - touch0.t < 600;
             touch0 = null;
             if (!tap) return;
+            if (lightLog) { toggleLightLog(); return; }
             const B = A.BUTTONS;
             if (stats && !inRect(B.stats, x, y)) { stats = false; return; }
             if (Math.hypot(x - A.SPIN_BTN.x, y - A.SPIN_BTN.y) < A.SPIN_BTN.r + 12) spin();
@@ -183,7 +210,7 @@ mgu.run({
         ui.onVisible((name, v) => {
             if (name !== 'MAIN') return;
             visible = v;
-            if (!v) { auto = false; menu = false; ambient.restore(); }
+            if (!v) { auto = false; menu = false; lightLog = false; ambient.restore(); }
             syncGrab();
         });
         visible = !!(ui.isVisible && ui.isVisible('MAIN'));
@@ -194,6 +221,7 @@ mgu.run({
                 const profile = canPlay() ? ambient.profile() : null;
                 if (profile !== null) {
                     settings.set(value === 'saveSpin' ? 'ambientSpin' : 'ambientWin', profile);
+                    recordLight('Saved ' + (value === 'saveSpin' ? 'SPIN' : 'WIN') + ' profile #' + profile);
                     showToast(value === 'saveSpin' ? 'SPIN colour saved' : 'WIN colour saved', 4500);
                 } else {
                     showToast('Cannot read the iDrive colour. Check the car is parked and ambient light is on.', 4500);
@@ -221,7 +249,7 @@ mgu.run({
             while (acc >= M.DT) { game.step(M.DT); acc -= M.DT; }
             for (const ev of game.events.splice(0)) effect(ev, now);
             while (announce.length && now - announce[0].at > ANNOUNCE_MS) announce.shift();
-            const idle = !game.spinning && now >= autoAt && (!show || shown >= show.amount) && !announce.length && !stats;
+            const idle = !game.spinning && now >= autoAt && (!show || shown >= show.amount) && !announce.length && !stats && !lightLog;
             // free spins run by themselves (on show, the car standing, no sheet over the screen)
             if (game.free.left > 0 && idle && visible && !(display && display.sheet)) {
                 if (canPlay()) spin();
@@ -251,6 +279,7 @@ mgu.run({
                 if (ev.type === 'free') fountain(now + after, 24);
             } else if (ev.type === 'done') {
                 const r = game.result;
+                recordLight('Result: ' + (r.win + r.jackpotWin > 0 ? 'WIN' : 'no win'));
                 ambient.result(r.win + r.jackpotWin > 0);
                 autoAt = now + (game.free.left > 0 ? FREE_WAIT : AUTO_WAIT[r.level]) + (r.win ? Math.min(5000, 500 + (r.win + r.jackpotWin) / r.bet * 90) : 0);
                 save();
@@ -449,6 +478,26 @@ mgu.run({
             cv.text(message, cx, cy + 40, 22, withAlpha('#ffffff', 0.75), { align: 'center' });
         }
 
+        function drawLightLog(cv) {
+            const profile = (n) => n ? '#' + n : 'unset';
+            const opts = { font: 'label', literal: true };
+            const mode = settings.get('ambientMode') === 'on' ? 'on' : 'off';
+            const { x, y, w, h } = LIGHT_LOG_PANEL;
+            cv.roundRect(x, y, w, h, 18, '#15131b');
+            cv.text('CABIN LIGHT LOG  /  ATOM ' + ctx.spec.version, 64, 99, 34, GOLD, { font: 'bold', literal: true });
+            cv.text('Sync ' + mode + '    |    BMW ' + profile(ambient.profile()) +
+                '    |    SPIN ' + profile(settings.get('ambientSpin')) + '    |    WIN ' + profile(settings.get('ambientWin')),
+                64, 132, 23, '#ddd9e4', opts);
+            cv.fillRect(64, 150, 1468, 1, '#514758');
+            lightEvents.forEach(({ time, message, warning }, i) => {
+                const y = 178 + i * 27;
+                cv.text(time, 64, y, 22, '#aaa4b4', opts);
+                cv.text(message, 200, y, 23, warning ? GOLD : '#f4f1f8', opts);
+            });
+            if (!lightEvents.length) cv.text('Start a spin to record lighting events.', 64, 181, 23, '#ddd9e4', opts);
+            cv.text('Tap the panel or press the controller to close', 64, 474, 20, '#aaa4b4', opts);
+        }
+
         function render() {
             const now = Date.now(), dt = Math.min(100, now - frameT);
             frameT = now;
@@ -456,6 +505,11 @@ mgu.run({
             const t = ctx.theme();
             const cv = ctx.canvas(W, H).clear('#07040a');
             A.setTextScale(cv.textScale);
+            if (lightLog) {
+                drawLightLog(cv);
+                G.frame(cv, t, [title], 0);
+                return ui.image('MAIN_GFX', cv);
+            }
             const touch = !!cv.own || own();
             // the room: a dark casino floor, lights out of focus
             A.drawRoom(cv, 0, W);

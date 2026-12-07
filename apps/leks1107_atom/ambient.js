@@ -31,12 +31,13 @@ function profileRequest(n) {
 }
 
 class Ambient {
-    constructor(signals, log, canShow, report = () => {}, now = Date.now) {
+    constructor(signals, log, canShow, report = () => {}, now = Date.now, trace = () => {}) {
         this.signals = signals;
         this.log = log;
         this.canShow = canShow;
         this.report = report;
         this.now = now;
+        this.trace = trace;
         this.proxy = null;
         this.writable = true;
         this.current = null;
@@ -58,8 +59,11 @@ class Ambient {
                 const field = config.fields && config.fields[SET];
                 this.writable = !!(field && field.setter);
             }
+            this.trace(!this.proxy ? 'BMW lighting interface unavailable' :
+                this.writable ? 'BMW lighting interface ready' : 'BMW interface has colour read access only');
         } catch (e) {
             this.log.warn('ATOM ambient: ' + e.message);
+            this.trace('BMW lighting setup failed', true);
         }
     }
 
@@ -71,11 +75,15 @@ class Ambient {
             n !== cue.requested && n !== cue.applied) {
             this.cue = null;
             this.confirmation = null;
+            this.trace('BMW selected another profile. ATOM released the colour.');
         }
         if (cue && cue.phase === 'settled' && n === cue.original) this.cue = null;
         if (this.confirmation && n === this.confirmation.target) {
             this.log.info('ATOM ambient: confirmed profile ' + n);
+            this.trace('BMW confirmed ' + this.confirmation.label + ' profile #' + n);
             this.confirmation = null;
+        } else if (n !== this.current) {
+            this.trace(n === null ? 'BMW colour profile unavailable' : 'BMW reported profile #' + n);
         }
         this.current = n;
     }
@@ -85,7 +93,7 @@ class Ambient {
     }
 
     spin(blue, gold) {
-        if (!this.canShow()) return;
+        if (!this.canShow()) { this.trace('SPIN lighting skipped. Sync off or game screen inactive.'); return; }
         if (!isProfile(blue)) { this.report('Save a SPIN colour in ATOM Settings.'); return; }
         if (!this.writable) { this.report('BMW colour command is unavailable.'); return; }
         const original = this.cue ? this.cue.original : this.profile();
@@ -144,8 +152,11 @@ class Ambient {
         const label = phase === 'win' ? 'WIN' : 'SPIN';
         const confirmation = phase === 'restore' ? null : { target, label, until: now + CONFIRM_MS };
         if (confirmation) this.confirmation = confirmation;
+        const command = phase === 'restore' ? 'RESTORE' : label;
+        this.trace('Sending ' + command + ' profile #' + target);
         Promise.resolve().then(() => this.signals.set(this.proxy, SET, profileRequest(target)))
             .then(() => {
+                this.trace(command + ' request returned OK');
                 cue.applied = target;
                 if (cue.target !== target || cue.phase !== phase) return;
                 if (phase === 'win') cue.until = this.now() + GAP_MS;
@@ -154,7 +165,10 @@ class Ambient {
                     else cue.phase = 'settled';
                 }
             }, (err) => {
-                this.log.warn('ATOM ambient: profile ' + target + ': ' + err.message);
+                const detail = String(err && (err.message || err) || 'Unknown error')
+                    .replace(/[^\x20-\x7e]+/g, ' ').slice(0, 95);
+                this.log.warn('ATOM ambient: profile ' + target + ': ' + detail);
+                this.trace(command + ' error: ' + detail, true);
                 if (confirmation && this.confirmation === confirmation) {
                     this.confirmation = null;
                     if (this.canShow()) this.report('BMW colour command failed (' + label + ').');

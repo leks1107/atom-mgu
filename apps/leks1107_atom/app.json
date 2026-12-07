@@ -2,7 +2,7 @@
   "id": "leks1107_atom",
   "title": "ATOM",
   "description": "ATOM for BMW iDrive 7. Five reels, ten paylines and play credits. SPIN on the touchscreen or iDrive controller. Available at a standstill.",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "vendor": "leks1107",
   "loggingId": "OATM",
   "iconGlyph": "seven",
@@ -37,6 +37,10 @@
         [
           "BTN_STATS",
           "Stats"
+        ],
+        [
+          "BTN_LIGHT_LOG",
+          "Light log"
         ],
         [
           "BTN_SETTINGS",
