@@ -32,6 +32,7 @@ const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { TILT } = require('./kit/display');
 const parkedWatch = require('./kit/parked').watch;
+const { Ambient } = require('./ambient');
 const M = require('./model');
 const A = require('./art');
 
@@ -70,6 +71,9 @@ mgu.run({
         let announce = [];
         let jpShown = game.jackpot;    // the pot's number as shown, running after the real one
         let visible = false, menu = false;
+        const ambient = new Ambient(ctx.signals, log,
+            () => visible && !(display && display.sheet) && canPlay() && settings.get('ambientMode') === 'on');
+        ambient.start();
         let toast = null, toastUntil = 0;
         // the win on show: its lines, when it began, how far it has counted
         let show = null;               // { amount, level, wins, at, countMs, jackpot }
@@ -97,7 +101,10 @@ mgu.run({
             if (!canPlay()) { auto = false; showToast('Parked only: the reels turn when the car stands still'); return; }
             if (game.broke()) { game.refill(); showToast('Out of credits: ' + fmt(M.START_CREDITS) + ' new play credits', 3500); save(); return; }
             press('spin');
-            if (game.spin()) { show = null; shown = 0; }
+            if (game.spin()) {
+                show = null; shown = 0;
+                ambient.spin(settings.get('ambientSpin'), settings.get('ambientWin'));
+            }
         }
         function bet(d) {
             if (game.spinning) return;
@@ -175,12 +182,23 @@ mgu.run({
         ui.onVisible((name, v) => {
             if (name !== 'MAIN') return;
             visible = v;
-            if (!v) { auto = false; menu = false; }
+            if (!v) { auto = false; menu = false; ambient.restore(); }
             syncGrab();
         });
         visible = !!(ui.isVisible && ui.isVisible('MAIN'));
         syncGrab();
-        settings.onChange((k) => {
+        settings.onChange((k, value) => {
+            if (k === 'ambientMode' && value !== 'on') ambient.restore();
+            if (k === 'ambientMode' && (value === 'saveSpin' || value === 'saveWin')) {
+                const profile = canPlay() ? ambient.profile() : null;
+                if (profile !== null) {
+                    settings.set(value === 'saveSpin' ? 'ambientSpin' : 'ambientWin', profile);
+                    showToast(value === 'saveSpin' ? 'SPIN colour saved' : 'WIN colour saved', 4500);
+                } else {
+                    showToast('Cannot read the iDrive colour. Check the car is parked and ambient light is on.', 4500);
+                }
+                settings.set('ambientMode', 'off');
+            }
             if (k === 'reelSpeed' && !game.spinning) {
                 const g = new M.Game(Object.assign(JSON.parse(JSON.stringify(game.toJSON())), { speed: reelSpeed() }));
                 g.reels.forEach((r, i) => { r.pos = game.reels[i].pos; });
@@ -190,6 +208,7 @@ mgu.run({
         });
         setInterval(() => {
             if (auto && !canPlay()) { auto = false; showToast('Autoplay off: parked only', 4000); }
+            ambient.tick();
         }, PARKED_MS);
 
         /* ---------- the clock ---------- */
@@ -231,6 +250,7 @@ mgu.run({
                 if (ev.type === 'free') fountain(now + after, 24);
             } else if (ev.type === 'done') {
                 const r = game.result;
+                ambient.result(r.win + r.jackpotWin > 0);
                 autoAt = now + (game.free.left > 0 ? FREE_WAIT : AUTO_WAIT[r.level]) + (r.win ? Math.min(5000, 500 + (r.win + r.jackpotWin) / r.bet * 90) : 0);
                 save();
                 log.info('lucky_sevens: bet ' + r.bet + (r.free ? ' (free)' : '') + ', win ' + r.win + (r.jackpotWin ? ' + jackpot ' + r.jackpotWin : '') + ' (' + r.level + '), credits ' + game.credits);

@@ -8,8 +8,20 @@
 2. Введите `leks1107/atom-mgu` и выберите ветку **main**.
 3. Откройте **ATOM** и нажмите **Install**.
 
-MGU Store собирает пакет на головном устройстве из исходников ветки. Для плавной анимации используется `mgu-render`, когда этот компонент установлен. Салонная подсветка синхронизируется со спином в версии для IDEmu. В этом пакете для BMW управление штатными световыми полосами отсутствует. [Формат сборки MGU Store](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#3-repo-tree)
+MGU Store собирает пакет на головном устройстве из исходников ветки. Для плавной анимации используется `mgu-render`, когда этот компонент установлен. [Формат сборки MGU Store](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#3-repo-tree)
+
+## Салонная подсветка
+
+На стоянке, при включённой подсветке, сохраните два штатных цветовых профиля. Названия и состав профилей зависят от автомобиля.
+
+1. В меню BMW **CAR → Settings → Interior lighting → Colour** выберите синий. В **ATOM → Settings → Cabin lighting** выберите **Save current as SPIN**.
+2. Выберите в меню BMW бронзовый или другой тёплый цвет. В ATOM выберите **Save current as WIN**.
+3. Верните любимый цвет в меню BMW. В ATOM включите **Sync with SPIN / WIN**.
+
+ATOM переключает весь штатный цветовой профиль на время спина и на WIN, затем возвращает исходный. Яркость не меняется. Последовательность по дверям и приборной панели потребовала бы управления каждой зоной. Игра остаётся доступной на стоянке, даже если на этой прошивке управление цветовым профилем недоступно. На G30 проверка подсветки в автомобиле ещё не проводилась. [Меню подсветки BMW](https://faq.bmwusa.com/s/article/Vehicle-Interior-equipment-Interior-lighting-Ambient-light-Change-color-Xa9cR?language=en_US)
 
 ## Происхождение
 
 ATOM основан на Lucky Sevens из [BMW Community Games](https://github.com/aurelmarius/bmw-games). Среда для сборки и запуска взята из [iDrive 7 custom apps](https://github.com/cauliflowermossgrape/idrive7-apps) на условиях [MIT](kit/LICENSE). SDK BMW предоставляет установленный MGU Store в момент сборки.
+
+Формат штатного цветового профиля использован из [Ambient config](https://github.com/cauliflowermossgrape/idrive7-apps/blob/0a06fd85908dbe6139d96ba1b423d171d119ce77/apps/ambient_config/ambient.js).

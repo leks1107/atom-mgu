@@ -2,13 +2,18 @@
   "id": "leks1107_atom",
   "title": "ATOM",
   "description": "ATOM for BMW iDrive 7. Five reels, ten paylines and play credits. SPIN on the touchscreen or iDrive controller. Available at a standstill.",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "vendor": "leks1107",
   "loggingId": "OATM",
   "iconGlyph": "seven",
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "factory ambient colour presets",
+      "ambientLightInteriorColour": "w",
+      "statusAmbientLightInteriorColour": "rs"
     }
   },
   "screens": [
@@ -41,6 +46,32 @@
     }
   ],
   "settings": [
+    {
+      "key": "ambientMode",
+      "label": "Cabin lighting",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        ["off", "Off"],
+        ["on", "Sync with SPIN / WIN"],
+        ["saveSpin", "Save current as SPIN"],
+        ["saveWin", "Save current as WIN"]
+      ]
+    },
+    {
+      "key": "ambientSpin",
+      "label": "SPIN profile",
+      "type": "number",
+      "default": 0,
+      "hidden": true
+    },
+    {
+      "key": "ambientWin",
+      "label": "WIN profile",
+      "type": "number",
+      "default": 0,
+      "hidden": true
+    },
     {
       "key": "cabinet",
       "label": "Cabinet colour",
