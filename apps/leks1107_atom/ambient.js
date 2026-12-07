@@ -4,7 +4,7 @@ const LIGHT = 'de.bmw.infotainment.misc.ComfortFunctionIuK';
 const STATUS = 'statusAmbientLightInteriorColour';
 const SET = 'ambientLightInteriorColour';
 const GAP_MS = 1500;
-const PROFILE_AGE_MS = 6000;
+const CONFIRM_MS = 2500;
 
 const isProfile = (n) => Number.isInteger(n) && n >= 1 && n <= 12;
 
@@ -31,17 +31,19 @@ function profileRequest(n) {
 }
 
 class Ambient {
-    constructor(signals, log, canShow, now = Date.now) {
+    constructor(signals, log, canShow, report = () => {}, now = Date.now) {
         this.signals = signals;
         this.log = log;
         this.canShow = canShow;
+        this.report = report;
         this.now = now;
         this.proxy = null;
+        this.writable = true;
         this.current = null;
-        this.seenAt = -Infinity;
         this.lastWrite = -Infinity;
         this.cue = null;
         this.busy = false;
+        this.confirmation = null;
     }
 
     async start() {
@@ -51,6 +53,11 @@ class Ambient {
             }, this.log, { pollMs: 2000 });
             this.proxy = watch.proxy || null;
             if (!this.proxy) this.log.warn('ATOM ambient: factory lighting unavailable');
+            if (this.proxy && this.signals.loadConfig) {
+                const config = this.signals.loadConfig(LIGHT);
+                const field = config.fields && config.fields[SET];
+                this.writable = !!(field && field.setter);
+            }
         } catch (e) {
             this.log.warn('ATOM ambient: ' + e.message);
         }
@@ -61,22 +68,31 @@ class Ambient {
         const cue = this.cue;
         // A colour selected in iDrive while ATOM owns the effect takes priority.
         if (cue && cue.requested !== null && n !== null && n !== this.current &&
-            n !== cue.requested && n !== cue.applied) this.cue = null;
+            n !== cue.requested && n !== cue.applied) {
+            this.cue = null;
+            this.confirmation = null;
+        }
         if (cue && cue.phase === 'settled' && n === cue.original) this.cue = null;
+        if (this.confirmation && n === this.confirmation.target) {
+            this.log.info('ATOM ambient: confirmed profile ' + n);
+            this.confirmation = null;
+        }
         this.current = n;
-        this.seenAt = this.now();
     }
 
     profile() {
-        return this.proxy && this.now() - this.seenAt < PROFILE_AGE_MS ? this.current : null;
+        return this.proxy ? this.current : null;
     }
 
     spin(blue, gold) {
-        if (!this.canShow() || !isProfile(blue) || !isProfile(gold)) return;
+        if (!this.canShow()) return;
+        if (!isProfile(blue)) { this.report('Save a SPIN colour in ATOM Settings.'); return; }
+        if (!this.writable) { this.report('BMW colour command is unavailable.'); return; }
         const original = this.cue ? this.cue.original : this.profile();
-        if (!isProfile(original)) return;
+        if (!isProfile(original)) { this.report('Waiting for the BMW ambient colour.'); return; }
         if (!this.cue) {
             this.cue = { original, applied: original, requested: null, restoreFailures: 0 };
+            if (blue === original) this.report('SPIN already matches the BMW colour.');
         }
         Object.assign(this.cue, { target: blue, gold, phase: 'spin', until: null });
         this.tick();
@@ -85,7 +101,7 @@ class Ambient {
     result(won) {
         const cue = this.cue;
         if (!cue || cue.phase !== 'spin') return;
-        if (won && this.canShow()) {
+        if (won && isProfile(cue.gold) && this.canShow()) {
             Object.assign(cue, { target: cue.gold, phase: 'win', until: null });
             this.tick();
         } else this.restore();
@@ -99,9 +115,14 @@ class Ambient {
     }
 
     tick() {
+        const now = this.now();
+        if (this.confirmation && now >= this.confirmation.until) {
+            this.log.warn('ATOM ambient: BMW did not report profile ' + this.confirmation.target);
+            if (this.canShow()) this.report('BMW did not confirm the ' + this.confirmation.label + ' colour.');
+            this.confirmation = null;
+        }
         const cue = this.cue;
         if (!cue || this.busy || cue.phase === 'settled') return;
-        const now = this.now();
         if (cue.phase !== 'restore' &&
             (!this.canShow() || (cue.until !== null && now >= cue.until))) {
             cue.phase = 'restore';
@@ -120,6 +141,9 @@ class Ambient {
         cue.requested = target;
         this.lastWrite = now;
         this.busy = true;
+        const label = phase === 'win' ? 'WIN' : 'SPIN';
+        const confirmation = phase === 'restore' ? null : { target, label, until: now + CONFIRM_MS };
+        if (confirmation) this.confirmation = confirmation;
         Promise.resolve().then(() => this.signals.set(this.proxy, SET, profileRequest(target)))
             .then(() => {
                 cue.applied = target;
@@ -131,6 +155,10 @@ class Ambient {
                 }
             }, (err) => {
                 this.log.warn('ATOM ambient: profile ' + target + ': ' + err.message);
+                if (confirmation && this.confirmation === confirmation) {
+                    this.confirmation = null;
+                    if (this.canShow()) this.report('BMW colour command failed (' + label + ').');
+                }
                 if (this.cue !== cue) return;
                 if (phase === 'restore' && cue.restoreFailures) {
                     this.cue = null;

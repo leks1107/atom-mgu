@@ -3,11 +3,14 @@
 const assert = require('assert');
 const { Ambient } = require('../apps/leks1107_atom/ambient');
 
-async function setup() {
+async function setup(writable = true) {
     let time = 0, allowed = true, status, fail = false;
-    const writes = [];
+    const writes = [], messages = [];
     const proxy = {};
     const signals = {
+        loadConfig() {
+            return { fields: { ambientLightInteriorColour: writable ? { setter: {} } : {} } };
+        },
         async watch(_iface, _instance, handlers) {
             status = handlers.statusAmbientLightInteriorColour;
             return { proxy };
@@ -20,10 +23,11 @@ async function setup() {
             if (fail) { fail = false; throw new Error('test timeout'); }
         },
     };
-    const ambient = new Ambient(signals, { warn() {} }, () => allowed, () => time);
+    const ambient = new Ambient(signals, { info() {}, warn() {} }, () => allowed,
+        (message) => messages.push(message), () => time);
     await ambient.start();
     return {
-        ambient, writes,
+        ambient, writes, messages,
         read: (n) => status({ statusMenuAmbientePanoramicRoofInteriorLighting: n }),
         failNext: () => { fail = true; },
         block: () => { allowed = false; },
@@ -107,7 +111,34 @@ async function setup() {
     await queued.wait(1500);
     assert.deepStrictEqual(queued.writes, [3, 1, 3, 1]);
 
-    console.log('Ambient: win, loss, stop, manual change, write failure, unavailable profile and consecutive spins passed.');
+    const spinOnly = await setup();
+    spinOnly.read(1);
+    await spinOnly.wait(30000);
+    spinOnly.ambient.spin(3, 0);
+    await spinOnly.wait();
+    spinOnly.read(3);
+    spinOnly.ambient.result(true);
+    await spinOnly.wait(1500);
+    assert.deepStrictEqual(spinOnly.writes, [3, 1]);
+    assert.deepStrictEqual(spinOnly.messages, []);
+
+    const noSetter = await setup(false);
+    noSetter.read(1);
+    assert.strictEqual(noSetter.ambient.profile(), 1);
+    noSetter.ambient.spin(3, 5);
+    await noSetter.wait();
+    assert.deepStrictEqual(noSetter.writes, []);
+    assert.deepStrictEqual(noSetter.messages, ['BMW colour command is unavailable.']);
+
+    const noStatus = await setup();
+    noStatus.read(1);
+    noStatus.ambient.spin(3, 5);
+    await noStatus.wait(2501);
+    assert.deepStrictEqual(noStatus.writes, [3]);
+    assert.deepStrictEqual(noStatus.messages, ['BMW did not confirm the SPIN colour.']);
+    assert.deepStrictEqual(failure.messages, ['BMW colour command failed (SPIN).']);
+
+    console.log('Ambient: restored colours, independent SPIN, stable profiles and command diagnostics passed.');
 })().catch((err) => {
     console.error(err);
     process.exitCode = 1;

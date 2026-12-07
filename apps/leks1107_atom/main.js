@@ -72,7 +72,8 @@ mgu.run({
         let jpShown = game.jackpot;    // the pot's number as shown, running after the real one
         let visible = false, menu = false;
         const ambient = new Ambient(ctx.signals, log,
-            () => visible && !(display && display.sheet) && canPlay() && settings.get('ambientMode') === 'on');
+            () => visible && !(display && display.sheet) && canPlay() && settings.get('ambientMode') === 'on',
+            (message) => showToast(message, 6000));
         ambient.start();
         let toast = null, toastUntil = 0;
         // the win on show: its lines, when it began, how far it has counted
@@ -197,7 +198,7 @@ mgu.run({
                 } else {
                     showToast('Cannot read the iDrive colour. Check the car is parked and ambient light is on.', 4500);
                 }
-                settings.set('ambientMode', 'off');
+                settings.set('ambientMode', settings.get('ambientSpin') ? 'on' : 'off');
             }
             if (k === 'reelSpeed' && !game.spinning) {
                 const g = new M.Game(Object.assign(JSON.parse(JSON.stringify(game.toJSON())), { speed: reelSpeed() }));
