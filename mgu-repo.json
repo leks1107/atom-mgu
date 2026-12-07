@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "id": "leks1107_atom",
+      "kind": "app",
+      "path": "apps/leks1107_atom",
+      "mguHmi": ["ID7"],
+      "build": {
+        "python": "kit/tools/build.py",
+        "args": ["{id}"],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "kit/runtime",
+          "kit/platform",
+          "kit/localization",
+          "kit/tools/localize.py",
+          "kit/tools/locale-revisions.json",
+          "kit/tools/pack_data.py",
+          "kit/tools/oapgen"
+        ]
+      }
+    }
+  ]
+}

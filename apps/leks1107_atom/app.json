@@ -1,0 +1,141 @@
+{
+  "id": "leks1107_atom",
+  "title": "ATOM",
+  "description": "ATOM for BMW iDrive 7. Five reels, ten paylines and play credits. SPIN on the touchscreen or iDrive controller. Available at a standstill.",
+  "version": "1.0.0",
+  "vendor": "leks1107",
+  "loggingId": "OATM",
+  "iconGlyph": "seven",
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "ATOM",
+      "buttons": [
+        [
+          "BTN_SPIN",
+          "Spin"
+        ],
+        [
+          "BTN_BET",
+          "Bet +"
+        ],
+        [
+          "BTN_AUTO",
+          "Auto"
+        ],
+        [
+          "BTN_STATS",
+          "Stats"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "cabinet",
+      "label": "Cabinet colour",
+      "type": "choice",
+      "default": "ruby",
+      "options": [
+        [
+          "ruby",
+          "Ruby"
+        ],
+        [
+          "sapphire",
+          "Sapphire"
+        ],
+        [
+          "emerald",
+          "Emerald"
+        ],
+        [
+          "onyx",
+          "Onyx"
+        ]
+      ]
+    },
+    {
+      "key": "reelSpeed",
+      "label": "Reel speed",
+      "type": "choice",
+      "default": "normal",
+      "options": [
+        [
+          "normal",
+          "Normal"
+        ],
+        [
+          "fast",
+          "Fast"
+        ]
+      ]
+    },
+    {
+      "key": "theme",
+      "label": "Colour theme",
+      "type": "choice",
+      "default": "m_tricolour",
+      "options": [
+        [
+          "m_red",
+          "M Red"
+        ],
+        [
+          "m_tricolour",
+          "M Tricolour"
+        ],
+        [
+          "ice",
+          "Ice White"
+        ],
+        [
+          "amber",
+          "Night Amber"
+        ]
+      ]
+    },
+    {
+      "key": "layout",
+      "label": "Screen layout",
+      "type": "choice",
+      "default": "full",
+      "options": [
+        [
+          "full",
+          "Full screen"
+        ],
+        [
+          "standard",
+          "Standard"
+        ]
+      ]
+    },
+    {
+      "key": "renderer",
+      "label": "Renderer",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "GPU 60 fps (default)"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ]
+    }
+  ]
+}
